@@ -1,0 +1,15 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import { router } from "./routes";
+import { errorHandler } from "./middleware/errors";
+export const app=express();
+app.use(helmet());
+app.use(cors({origin:process.env.CORS_ORIGIN??"*"}));
+app.use(express.json({limit:"1mb",verify:(req:any,_res,buf)=>{req.rawBody=Buffer.from(buf);}}));
+app.use("/api",router);
+app.get("/",(_req,res)=>res.json({service:"Tomato Live API",docs:"/docs",health:"/api/health"}));
+app.get("/docs",(_req,res)=>res.sendFile(require("node:path").join(process.cwd(),"openapi.html")));
+app.get("/openapi.yaml",(_req,res)=>res.sendFile(require("node:path").join(process.cwd(),"openapi.yaml")));
+app.use((_req,res)=>res.status(404).json({error:{code:"NOT_FOUND",message:"Route not found"}}));
+app.use(errorHandler);

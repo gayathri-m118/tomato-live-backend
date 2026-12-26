@@ -1,0 +1,1 @@
+// Source-of-truth OpenAPI document is maintained in openapi.yaml.

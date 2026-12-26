@@ -1,0 +1,122 @@
+openapi: 3.0.3
+info:
+  title: Tomato Live API
+  version: 1.0.0
+  description: Order creation, payment, async dispatch, rider location and SSE tracking.
+servers:
+  - url: http://localhost:4000
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: {type: string}
+            message: {type: string}
+paths:
+  /api/health:
+    get:
+      summary: Health check
+      responses: {'200': {description: Healthy}}
+  /api/auth/register:
+    post:
+      summary: Register a customer, restaurant or rider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name,email,password,role]
+              properties:
+                name: {type: string}
+                email: {type: string, format: email}
+                password: {type: string, minLength: 8}
+                role: {type: string, enum: [customer,restaurant,rider]}
+      responses: {'201': {description: Registered}}
+  /api/auth/login:
+    post:
+      summary: Login
+      responses: {'200': {description: JWT token}}
+  /api/eval/actors:
+    post:
+      summary: Evaluation actor factory (ENABLE_EVAL_ACTORS=true)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [riders,restaurants,customers,near]
+              properties:
+                riders: {type: integer}
+                restaurants: {type: integer}
+                customers: {type: integer}
+                near:
+                  type: object
+                  required: [lat,lng]
+                  properties:
+                    lat: {type: number}
+                    lng: {type: number}
+                rider_capacity: {type: integer, default: 2}
+      responses: {'201': {description: Actors with JWT tokens}}
+  /api/orders:
+    post:
+      security: [{bearerAuth: []}]
+      summary: Create an idempotent order
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string}
+      responses: {'201': {description: Order created}}
+  /api/orders/{id}/status:
+    post:
+      security: [{bearerAuth: []}]
+      summary: Apply a legal order state transition
+      parameters: [{in: path, name: id, required: true, schema: {type: string, format: uuid}}]
+      responses: {'200': {description: Updated order}}
+  /api/riders/{id}/location:
+    post:
+      security: [{bearerAuth: []}]
+      summary: Ingest rider GPS ping
+      parameters: [{in: path, name: id, required: true, schema: {type: string, format: uuid}}]
+      responses: {'202': {description: Location accepted}}
+  /api/riders/{id}/offers:
+    get:
+      security: [{bearerAuth: []}]
+      summary: List active offers for rider
+      responses: {'200': {description: Active offers}}
+  /api/riders/{id}/offers/{offerId}/accept:
+    post:
+      security: [{bearerAuth: []}]
+      summary: Accept an offer before expiry
+      responses: {'200': {description: Assigned}}
+  /api/orders/{id}:
+    get:
+      security: [{bearerAuth: []}]
+      summary: Read order
+      responses: {'200': {description: Order data}}
+  /api/orders/{id}/track:
+    get:
+      security: [{bearerAuth: []}]
+      summary: Subscribe to order events using Server-Sent Events
+      responses: {'200': {description: text/event-stream}}
+  /api/payments/webhook:
+    post:
+      summary: Signed payment provider webhook
+      parameters:
+        - in: header
+          name: X-Signature
+          required: true
+          schema: {type: string, example: 't=1730000000,v1=<hex>'}
+      responses: {'200': {description: Webhook accepted}}
+  /api/support/ask:
+    post:
+      security: [{bearerAuth: []}]
+      summary: Grounded order support and delay classification
+      responses: {'200': {description: Grounded answer}}
