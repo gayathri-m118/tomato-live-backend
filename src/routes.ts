@@ -98,6 +98,13 @@ router.post("/riders/:id/location", authenticate, allow("rider","admin"), asyncR
   const b=z.object({lat:z.number().min(-90).max(90),lng:z.number().min(-180).max(180)}).parse(req.body);
   const exists=await query("SELECT id FROM actors WHERE id=$1 AND role='rider'",[riderId]); if(!exists.rowCount)return error(res,404,"RIDER_NOT_FOUND","Rider not found");
   await saveLocation(riderId,b.lat,b.lng);
+const readyOrders = await query<any>(
+  "SELECT id FROM orders WHERE status='READY' AND rider_id IS NULL"
+);
+
+for (const order of readyOrders.rows) {
+  await enqueueDispatch(order.id);
+}
   const assigned=await query<any>("SELECT id FROM orders WHERE rider_id=$1 AND status IN ('ACCEPTED','READY','PICKED_UP')",[riderId]);
   for(const o of assigned.rows) await publishOrderEvent(o.id,"RIDER_LOCATION",{rider_id:riderId,lat:b.lat,lng:b.lng,eta_seconds:Math.max(60,Math.round(120+Math.random()*480))});
   res.status(202).json({ok:true,received_at:new Date().toISOString()});
@@ -121,7 +128,7 @@ router.post("/riders/:id/offers/:offerId/accept", authenticate, allow("rider"), 
     const capacity=await client.query<any>("SELECT capacity FROM actors WHERE id=$1",[riderId]);
     const load=await client.query<any>("SELECT count(*)::int AS n FROM orders WHERE rider_id=$1 AND status IN ('ACCEPTED','READY','PICKED_UP')",[riderId]);
     if(!o || o.status!=="READY" || o.rider_id || load.rows[0].n>=capacity.rows[0].capacity){await client.query("UPDATE dispatch_offers SET status='EXPIRED' WHERE id=$1",[offerId]);await client.query("COMMIT");return error(res,409,"ORDER_UNAVAILABLE","Order or rider capacity is no longer available");}
-    await client.query("UPDATE orders SET rider_id=$2,status='ACCEPTED',updated_at=now() WHERE id=$1",[o.id,riderId]);
+    await client.query("UPDATE orders SET rider_id=$2,updated_at=now() WHERE id=$1",[o.id,riderId]);
     await client.query("UPDATE dispatch_offers SET status='ACCEPTED' WHERE id=$1",[offerId]);
     await client.query("UPDATE dispatch_offers SET status='EXPIRED' WHERE order_id=$1 AND id<>$2 AND status='PENDING'",[o.id,offerId]);
     await client.query("COMMIT"); await publishOrderEvent(o.id,"RIDER_ASSIGNED",{rider_id:riderId});

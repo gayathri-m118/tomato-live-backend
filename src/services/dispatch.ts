@@ -26,16 +26,19 @@ export async function dispatchOrder(orderId: string) {
       const pending = await client.query<{count:string}>(
         "SELECT count(*)::text AS count FROM dispatch_offers WHERE rider_id=$1 AND status='PENDING' AND expires_at>now()", [candidate.id]);
       if (Number(active.rows[0].count) + Number(pending.rows[0].count) >= rider.rows[0].capacity) { await client.query("ROLLBACK"); continue; }
-      const existing = await client.query("SELECT id FROM dispatch_offers WHERE order_id=$1 AND rider_id=$2 AND status='PENDING' AND expires_at>now()", [orderId,candidate.id]);
-      if (existing.rowCount) { await client.query("COMMIT"); return; }
+      const existing = await client.query(
+  "SELECT id FROM dispatch_offers WHERE order_id=$1 AND rider_id=$2",
+  [orderId, candidate.id]
+);
+
+if (existing.rowCount) {
+  await client.query("ROLLBACK");
+  continue;
+}
       const offer = await client.query<any>(
   `INSERT INTO dispatch_offers(order_id,rider_id,expires_at,status)
    VALUES($1,$2,now()+($3||' seconds')::interval,'PENDING')
-   ON CONFLICT (order_id,rider_id)
-   DO UPDATE SET
-     expires_at = EXCLUDED.expires_at,
-     status = 'PENDING'
-   WHERE dispatch_offers.status IN ('EXPIRED','REJECTED')
+   ON CONFLICT (order_id,rider_id) DO NOTHING
    RETURNING id`,
   [orderId,candidate.id,String(config.offerTtlSeconds)]
 );
