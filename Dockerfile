@@ -15,4 +15,4 @@ RUN npm install --omit=dev
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/openapi.yaml /app/openapi.html ./
 EXPOSE 4000
-CMD ["node","dist/server.js"]
+CMD ["node","dist/src/server.js"]
